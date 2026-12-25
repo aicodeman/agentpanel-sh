@@ -1,0 +1,6 @@
+# 本地运行数据（审批单、审计日志、费用记录）
+data/
+.agentpanel-sh/
+*.jsonl
+*.log
+.env
