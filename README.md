@@ -1,5 +1,7 @@
 # AgentPanel.sh
 
+> **项目主页**：[aicodeman.github.io/agentpanel-sh](https://aicodeman.github.io/agentpanel-sh/) — 黑白道家主题 · 以无为之道，守一机之常
+
 **一个 `.sh` 文件就是一个可独立运行的 7×24 服务器运维 Agent。**
 
 纯 POSIX Shell、零第三方依赖、兼容麒麟 V10 自带 `/bin/sh` 与 Python 3.8 环境。无模型时以本地规则引擎零 Token 巡检；配置任意** OpenAI 兼容大模型**后即可对话问诊——不绑定任何厂商，云端 API、自建网关、本地 Ollama / vLLM / LM Studio 均可接入。

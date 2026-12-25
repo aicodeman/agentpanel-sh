@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>道 · AgentPanel.sh — 以无为之道，守一机之常</title>
+<meta name="description" content="AgentPanel.sh：纯 POSIX Shell、零依赖的服务器运维 Agent。统一 OpenAI 兼容大模型接口，只读巡检、零 Token 心跳、变更审批、硬红线与预算熔断。">
+<style>
+  :root{
+    --ink:#000000;
+    --paper:#ffffff;
+    --line:rgba(255,255,255,.22);
+    --line-soft:rgba(255,255,255,.10);
+    --dim:rgba(255,255,255,.56);
+    --dimmer:rgba(255,255,255,.34);
+    --serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun","AR PL UMing CN",serif;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth;background:var(--ink)}
+  body{
+    background:var(--ink);color:var(--paper);
+    font-family:var(--serif);line-height:1.9;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  ::selection{background:var(--paper);color:var(--ink)}
+  a{color:inherit;text-decoration:none}
+  button{font-family:inherit;cursor:pointer}
+
+  /* 顶部阅读进度 */
+  #progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--paper);z-index:100;transition:width .08s linear}
+
+  /* 顶部导航 */
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:90;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 6vw;background:rgba(0,0,0,.86);
+    border-bottom:1px solid var(--line-soft);backdrop-filter:blur(8px);
+  }
+  .brand{display:flex;align-items:center;gap:14px;font-size:14px;letter-spacing:.28em}
+  .brand .seal{
+    width:26px;height:26px;border:1px solid var(--paper);
+    display:grid;place-items:center;font-size:15px;letter-spacing:0;
+  }
+  nav{display:flex;gap:30px;font-size:12px;letter-spacing:.22em;color:var(--dim)}
+  nav a{transition:color .25s}
+  nav a:hover{color:var(--paper)}
+
+  /* 通用容器 */
+  section{position:relative;padding:120px 6vw;border-bottom:1px solid var(--line-soft)}
+  .wrap{max-width:1160px;margin:0 auto}
+  .kicker{
+    font-size:11px;letter-spacing:.5em;color:var(--dimmer);
+    text-transform:uppercase;margin-bottom:22px;display:flex;align-items:center;gap:16px;
+  }
+  .kicker::before{content:"";width:34px;height:1px;background:var(--line)}
+  h2{font-size:clamp(28px,4vw,46px);font-weight:400;letter-spacing:.16em;line-height:1.4}
+  .lead{color:var(--dim);font-size:15px;max-width:680px;margin-top:20px;letter-spacing:.06em}
+
+  /* 首屏 */
+  #hero{
+    min-height:100vh;display:flex;flex-direction:column;justify-content:center;
+    align-items:center;text-align:center;padding:120px 6vw 90px;overflow:hidden;
+  }
+  .hero-bg{
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    font-size:min(78vw,760px);line-height:1;color:rgba(255,255,255,.035);
+    pointer-events:none;user-select:none;z-index:0;
+  }
+  .taiji{width:clamp(120px,18vw,196px);height:clamp(120px,18vw,196px);position:relative;z-index:1;
+    animation:spin 48s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .hero-title{position:relative;z-index:1;margin-top:44px}
+  .hero-title .cn{
+    font-size:clamp(13px,1.6vw,17px);letter-spacing:.9em;color:var(--dim);
+    margin-bottom:18px;display:block;
+  }
+  .hero-title h1{
+    font-size:clamp(40px,8vw,96px);font-weight:400;letter-spacing:.12em;
+    font-family:var(--mono);line-height:1.1;
+  }
+  .hero-title .sub{
+    margin-top:26px;font-size:clamp(15px,2vw,20px);letter-spacing:.34em;color:var(--dim);
+  }
+  .hero-quote{
+    position:relative;z-index:1;margin-top:42px;font-size:13px;letter-spacing:.3em;
+    color:var(--dimmer);border-left:1px solid var(--line);padding-left:18px;text-align:left;
+  }
+  .hero-quote b{color:var(--paper);font-weight:400}
+
+  /* 命令块 */
+  .cmd{
+    position:relative;z-index:1;margin-top:52px;width:min(100%,820px);
+    border:1px solid var(--line);background:rgba(255,255,255,.02);
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:16px 20px;text-align:left;
+  }
+  .cmd code{
+    font-family:var(--mono);font-size:12px;color:var(--paper);
+    overflow-x:auto;white-space:nowrap;scrollbar-width:thin;flex:1;
+  }
+  .cmd .prompt{color:var(--dimmer);margin-right:10px;user-select:none}
+  .copy{
+    flex:none;border:1px solid var(--line);background:transparent;color:var(--paper);
+    font-size:11px;letter-spacing:.2em;padding:7px 14px;transition:all .2s;
+  }
+  .copy:hover{background:var(--paper);color:var(--ink)}
+  .hero-meta{
+    position:relative;z-index:1;margin-top:26px;display:flex;gap:26px;flex-wrap:wrap;
+    justify-content:center;font-size:11px;letter-spacing:.2em;color:var(--dimmer);
+  }
+  .scroll-hint{
+    position:absolute;bottom:32px;left:50%;transform:translateX(-50%);
+    font-size:10px;letter-spacing:.5em;color:var(--dimmer);z-index:1;
+    writing-mode:vertical-rl;animation:breathe 3s ease-in-out infinite;
+  }
+  @keyframes breathe{0%,100%{opacity:.3}50%{opacity:1}}
+
+  /* 道法六则 */
+  .grid{display:grid;gap:1px;background:var(--line-soft);border:1px solid var(--line-soft);margin-top:56px}
+  .cols-3{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:repeat(2,1fr)}
+  .cell{background:var(--ink);padding:40px 34px;transition:background .3s}
+  .cell:hover{background:rgba(255,255,255,.035)}
+  .cell .glyph{font-size:40px;line-height:1;margin-bottom:20px;letter-spacing:0}
+  .cell .verse{font-size:12px;letter-spacing:.24em;color:var(--dimmer);margin-bottom:14px}
+  .cell h3{font-size:19px;font-weight:400;letter-spacing:.14em;margin-bottom:14px}
+  .cell p{font-size:13px;color:var(--dim);line-height:2;letter-spacing:.04em}
+  .cell .tag{
+    display:inline-block;margin-top:20px;font-family:var(--mono);font-size:10px;
+    letter-spacing:.14em;border:1px solid var(--line);padding:4px 10px;color:var(--dim);
+  }
+
+  /* 竖排引文 */
+  .vertical-band{
+    display:flex;justify-content:center;gap:clamp(30px,7vw,90px);
+    padding:90px 6vw;border-bottom:1px solid var(--line-soft);
+  }
+  .vcol{
+    writing-mode:vertical-rl;text-orientation:upright;
+    font-size:clamp(17px,2.2vw,24px);letter-spacing:.55em;line-height:2;
+  }
+  .vcol small{
+    display:block;font-size:11px;letter-spacing:.4em;color:var(--dimmer);
+    margin-top:26px;
+  }
+  .vline{width:1px;background:var(--line-soft)}
+
+  /* 功能矩阵表 */
+  .matrix{margin-top:56px;border-top:1px solid var(--line)}
+  .row{
+    display:grid;grid-template-columns:180px 1fr 1.2fr;gap:24px;align-items:baseline;
+    padding:22px 0;border-bottom:1px solid var(--line-soft);transition:padding-left .25s;
+  }
+  .row:hover{padding-left:12px}
+  .row .name{font-family:var(--mono);font-size:14px;letter-spacing:.06em}
+  .row .desc{font-size:14px;letter-spacing:.08em}
+  .row .note{font-size:12px;color:var(--dimmer);letter-spacing:.04em}
+
+  /* 守则（黑白对仗） */
+  .yin-yang{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);margin-top:56px}
+  .half{padding:48px 40px}
+  .half:first-child{background:var(--paper);color:var(--ink)}
+  .half .label{font-size:11px;letter-spacing:.5em;margin-bottom:24px;opacity:.6}
+  .half h3{font-size:24px;font-weight:400;letter-spacing:.2em;margin-bottom:24px}
+  .half ul{list-style:none}
+  .half li{font-size:13px;line-height:2.2;letter-spacing:.05em;padding-left:20px;position:relative}
+  .half li::before{content:"—";position:absolute;left:0;opacity:.5}
+
+  /* 安装步骤 */
+  .steps{margin-top:56px;counter-reset:s}
+  .step{
+    display:grid;grid-template-columns:64px 1fr;gap:24px;
+    padding:30px 0;border-bottom:1px solid var(--line-soft);align-items:start;
+  }
+  .step .num{
+    font-family:var(--mono);font-size:13px;color:var(--dimmer);
+    border:1px solid var(--line);width:44px;height:44px;display:grid;place-items:center;
+  }
+  .step h3{font-size:17px;font-weight:400;letter-spacing:.14em;margin-bottom:10px}
+  .step p{font-size:13px;color:var(--dim);letter-spacing:.04em}
+  .inline-code{font-family:var(--mono);font-size:12px;border-bottom:1px solid var(--line);padding:0 3px;color:var(--paper)}
+
+  /* 页脚 */
+  footer{padding:70px 6vw;text-align:center}
+  .foot-seal{
+    width:44px;height:44px;border:1px solid var(--paper);margin:0 auto 26px;
+    display:grid;place-items:center;font-size:24px;
+  }
+  footer .saying{font-size:13px;letter-spacing:.4em;color:var(--dim);margin-bottom:30px}
+  footer .links{display:flex;gap:30px;justify-content:center;flex-wrap:wrap;font-size:11px;letter-spacing:.22em;color:var(--dimmer)}
+  footer .links a:hover{color:var(--paper)}
+  footer .copyr{margin-top:34px;font-size:10px;letter-spacing:.2em;color:var(--dimmer);font-family:var(--mono)}
+
+  /* 渐显 */
+  .reveal{opacity:0;transform:translateY(22px);transition:opacity .9s ease,transform .9s ease}
+  .reveal.in{opacity:1;transform:none}
+
+  @media (max-width:820px){
+    nav{display:none}
+    .cols-3,.cols-2{grid-template-columns:1fr}
+    .row{grid-template-columns:1fr;gap:8px}
+    .yin-yang{grid-template-columns:1fr}
+    section{padding:90px 6vw}
+    .cmd{flex-direction:column;align-items:stretch}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .taiji,.scroll-hint{animation:none}
+    .reveal{opacity:1;transform:none;transition:none}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<header>
+  <a class="brand" href="#hero"><span class="seal">道</span>AGENTPANEL.SH</a>
+  <nav>
+    <a href="#dao">道法</a>
+    <a href="#verse">玄言</a>
+    <a href="#tools">器用</a>
+    <a href="#principle">守则</a>
+    <a href="#install">立身</a>
+  </nav>
+</header>
+
+<section id="hero">
+  <div class="hero-bg">道</div>
+  <svg class="taiji" viewBox="0 0 200 200" aria-label="太极">
+    <circle cx="100" cy="100" r="98" fill="#fff"/>
+    <path d="M100 2 A98 98 0 0 1 100 198 Z" fill="#000"/>
+    <circle cx="100" cy="51" r="49" fill="#000"/>
+    <circle cx="100" cy="149" r="49" fill="#fff"/>
+    <circle cx="100" cy="51" r="12" fill="#fff"/>
+    <circle cx="100" cy="149" r="12" fill="#000"/>
+  </svg>
+  <div class="hero-title">
+    <span class="cn">无 为 而 治 · 守 一 机 之 常</span>
+    <h1>AGENTPANEL.SH</h1>
+    <div class="sub">以 道 御 器 · 以 静 制 动</div>
+  </div>
+  <div class="hero-quote">
+    「<b>道可道，非常道</b>」<br>
+    不囿一厂一模型，统万法于一接口
+  </div>
+  <div class="cmd">
+    <code><span class="prompt">$</span><span id="install-cmd">curl -fsSL https://github.com/aicodeman/agentpanel-sh/releases/download/v1.1.0/agentpanel.sh -o /tmp/agentpanel.sh &amp;&amp; echo "f02ed9bb037b6dc40b099ebeac342bfd59b3e0e16a23c3140253561dfb3680be  /tmp/agentpanel.sh" | sha256sum -c - &amp;&amp; sudo sh /tmp/agentpanel.sh install</span></code>
+    <button class="copy" data-copy="install-cmd">复 制</button>
+  </div>
+  <div class="hero-meta">
+    <span>POSIX SH · 零依赖</span>
+    <span>OPENAI 兼容 · 任意大模型</span>
+    <span>只读巡检 · 变更必审</span>
+    <span>MIT · v1.1.0</span>
+  </div>
+  <div class="scroll-hint">循 道 而 下</div>
+</section>
+
+<section id="dao" class="reveal">
+  <div class="wrap">
+    <div class="kicker">壹 · 道法自然</div>
+    <h2>六则道法，即六重护栏</h2>
+    <p class="lead">不求万能，唯求不妄为。每一条《道德经》的古训，都落在代码里一处可验证的克制。</p>
+    <div class="grid cols-3">
+      <div class="cell">
+        <div class="glyph">无</div>
+        <div class="verse">「无为而治」</div>
+        <h3>零 Token 心跳</h3>
+        <p>本地规则引擎先采真实指标，一切如常便静默归隐，不惊动模型；唯异常方唤醒问诊。省的是耗费，守的是清净。</p>
+        <span class="tag">check --quiet</span>
+      </div>
+      <div class="cell">
+        <div class="glyph">止</div>
+        <div class="verse">「知止不殆」</div>
+        <h3>变更必经审批</h3>
+        <p>脚本自身不设直接写系统的接口。任何变更先成审批单，待人放行方执行白名单动作。知所止，故无败事。</p>
+        <span class="tag">propose → approve</span>
+      </div>
+      <div class="cell">
+        <div class="glyph">水</div>
+        <div class="verse">「上善若水，不争」</div>
+        <h3>只读为本</h3>
+        <p>默认只读巡检，不擅改一文件、不擅启一服务。利万物而不争，是运维者最上乘的德性。</p>
+        <span class="tag">read-only by default</span>
+      </div>
+      <div class="cell">
+        <div class="glyph">容</div>
+        <div class="verse">「道可道，非常道」</div>
+        <h3>万模一接口</h3>
+        <p>统一 OpenAI 兼容端点，十三预设为便，自定义为主。云端网关、企业自建、本地 Ollama，一视同仁，不执于一家。</p>
+        <span class="tag">model set / use</span>
+      </div>
+      <div class="cell">
+        <div class="glyph">明</div>
+        <div class="verse">「自知者明」</div>
+        <h3>全量审计</h3>
+        <p>每一次巡检、问诊与审批皆入册可查；密钥永不落日志、不入子进程。明于己，方能明于机。</p>
+        <span class="tag">audit.jsonl</span>
+      </div>
+      <div class="cell">
+        <div class="glyph">慎</div>
+        <div class="verse">「慎终如始，则无败事」</div>
+        <h3>硬红线与预算熔断</h3>
+        <p><span class="inline-code">rm -rf /</span>、私钥、<span class="inline-code">curl|sh</span> 连审批亦不可越；日预算触顶即止。慎之于始，方全之于终。</p>
+        <span class="tag">hard guard · budget</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="vertical-band" aria-label="道德经摘录">
+  <div class="vcol reveal">治大国若烹小鲜<small>道德经 · 第六十章</small></div>
+  <div class="vline"></div>
+  <div class="vcol reveal">我无为而民自化<small>道德经 · 第五十七章</small></div>
+  <div class="vline"></div>
+  <div class="vcol reveal">知人者智　自知者明<small>道德经 · 第三十三章</small></div>
+</section>
+
+<section id="tools" class="reveal">
+  <div class="wrap">
+    <div class="kicker">贰 · 器用有度</div>
+    <h2>一器足矣，不设繁枝</h2>
+    <p class="lead">单个 POSIX Shell 文件，兼容麒麟 V10 自带 <span class="inline-code">/bin/sh</span>，无第三方依赖，可通读、可审计、可离线。</p>
+    <div class="matrix">
+      <div class="row"><div class="name">check</div><div class="desc">静默巡检</div><div class="note">CPU、内存、磁盘、负载、服务、端口、SSH 暴破、挖矿进程、证书到期 · 正常零 Token</div></div>
+      <div class="row"><div class="name">ask</div><div class="desc">对话问诊</div><div class="note">有 Key 走大模型并附真实指标上下文；无 Key 本地规则应答</div></div>
+      <div class="row"><div class="name">model list / use / set / show / test</div><div class="desc">统御万模</div><div class="note">13 预设一键切换；自定义端点、鉴权头模板、附加头、免鉴权本地模型与连通性实测</div></div>
+      <div class="row"><div class="name">propose / pending / approve / deny</div><div class="desc">审批闸门</div><div class="note">只生成审批单，人工放行才执行白名单动作；硬红线不可绕过</div></div>
+      <div class="row"><div class="name">audit / doctor</div><div class="desc">明察与自检</div><div class="note">全量审计日志与运行环境、模型配置、依赖状态自检</div></div>
+      <div class="row"><div class="name">install / uninstall</div><div class="desc">常驻与归隐</div><div class="note">systemd timer 每 30 分钟巡检，默认不启动；一键卸除不留痕</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="principle" class="reveal">
+  <div class="wrap">
+    <div class="kicker">叁 · 阴阳相济</div>
+    <h2>白为显，黑为隐</h2>
+    <p class="lead">显者，可见之指标与日志；隐者，不妄动之权柄与不泄密之密钥。一显一隐，方成其稳。</p>
+    <div class="yin-yang">
+      <div class="half">
+        <div class="label">阳 · 可见</div>
+        <h3>呈于前</h3>
+        <ul>
+          <li>真实系统指标，取自 /proc、systemctl、ss、df，绝不臆造</li>
+          <li>全量审计 audit.jsonl，每一次动作皆可追溯</li>
+          <li>审批单明列动作、风险级别与目标路径</li>
+          <li>模型配置脱敏展示，连通性一键实测</li>
+        </ul>
+      </div>
+      <div class="half">
+        <div class="label">阴 · 不显</div>
+        <h3>守于后</h3>
+        <ul>
+          <li>密钥只从环境变量或 600 权限文件读取，永不打印、不落日志</li>
+          <li>API Key 不进入子进程环境，不传给外部命令</li>
+          <li>默认只读，无直接写系统接口，变更必经人工放行</li>
+          <li>日预算硬熔断，触顶即止，无声而可靠</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install" class="reveal">
+  <div class="wrap">
+    <div class="kicker">肆 · 立身行道</div>
+    <h2>三步而立</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="num">一</div>
+        <div><h3>取器 · 校验后落盘</h3>
+          <p>下载 v1.1.0 固定版本，以 SHA256 验其真身，再安装为常驻巡检。<span class="inline-code">install</span> 需以 root 执行，默认不启动。</p>
+          <div class="cmd" style="margin-top:18px"><code><span class="prompt">$</span><span id="cmd1">curl -fsSL https://github.com/aicodeman/agentpanel-sh/releases/download/v1.1.0/agentpanel.sh -o /tmp/agentpanel.sh &amp;&amp; echo "f02ed9bb037b6dc40b099ebeac342bfd59b3e0e16a23c3140253561dfb3680be  /tmp/agentpanel.sh" | sha256sum -c - &amp;&amp; sudo sh /tmp/agentpanel.sh install</span></code><button class="copy" data-copy="cmd1">复 制</button></div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">二</div>
+        <div><h3>择模 · 万法归一</h3>
+          <p>留空即零 Token 本地规则模式；填入任意 OpenAI 兼容端点即切换为大模型问诊。</p>
+          <div class="cmd" style="margin-top:18px"><code><span class="prompt">$</span><span id="cmd2">agentpanel.sh model list &amp;&amp; agentpanel.sh model use ollama &amp;&amp; agentpanel.sh model test</span></code><button class="copy" data-copy="cmd2">复 制</button></div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">三</div>
+        <div><h3>守常 · 无为而巡检</h3>
+          <p>启用定时巡检，静默守护；以 <span class="inline-code">ask</span> 问诊，以 <span class="inline-code">approve</span> 把关每一次变更。</p>
+          <div class="cmd" style="margin-top:18px"><code><span class="prompt">$</span><span id="cmd3">sudo systemctl enable --now agentpanel-check.timer &amp;&amp; agentpanel.sh ask "检查磁盘和负载"</span></code><button class="copy" data-copy="cmd3">复 制</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="foot-seal">道</div>
+  <div class="saying">「 知 常 曰 明 · 守 静 曰 强 」</div>
+  <div class="links">
+    <a href="https://github.com/aicodeman/agentpanel-sh">源 码 仓 库</a>
+    <a href="https://github.com/aicodeman/agentpanel-sh/releases/tag/v1.1.0">v1.1.0 发 布</a>
+    <a href="https://github.com/aicodeman/agentpanel-sh#readme">使 用 手 册</a>
+    <a href="https://github.com/aicodeman">作 者 · aicodeman</a>
+  </div>
+  <div class="copyr">MIT LICENSE · Copyright © 2026 aicodeman · aicodeman.github.io/agentpanel-sh</div>
+</footer>
+
+<script>
+  var bar = document.getElementById('progress');
+  function onScroll(){
+    var h = document.documentElement.scrollHeight - window.innerHeight;
+    bar.style.width = (h > 0 ? (window.scrollY / h) * 100 : 0) + '%';
+  }
+  window.addEventListener('scroll', onScroll, {passive:true}); onScroll();
+
+  if ('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, {threshold:0.12});
+    document.querySelectorAll('.reveal').forEach(function(el){ io.observe(el); });
+  } else {
+    document.querySelectorAll('.reveal').forEach(function(el){ el.classList.add('in'); });
+  }
+
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var el = document.getElementById(btn.getAttribute('data-copy'));
+      if(!el) return;
+      var text = el.textContent.replace(/^\$\s*/, '').replace(/&amp;/g, '&');
+      function done(){ var old = btn.textContent; btn.textContent = '已 录'; setTimeout(function(){ btn.textContent = old; }, 1600); }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done, fallback);
+      } else fallback();
+      function fallback(){
+        var ta = document.createElement('textarea'); ta.value = text;
+        ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta);
+        ta.select(); try{ document.execCommand('copy'); done(); }catch(e){} document.body.removeChild(ta);
+      }
+    });
+  });
+</script>
+</body>
+</html>
