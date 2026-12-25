@@ -27,6 +27,28 @@
 - **全量审计 `audit`**：采集、对话、审批均写入 `audit.jsonl`，绝不记录 API Key。
 - **常驻部署 `install` / `uninstall`**：安装为 systemd timer，每 30 分钟巡检一次，默认不启动、需人工启用。
 
+## 远程一键安装
+
+直接复制下面一行（固定版本 v1.1.0，带 SHA256 校验，下载后安装为 systemd timer，**默认不启动**）：
+
+```sh
+curl -fsSL https://github.com/aicodeman/agentpanel-sh/releases/download/v1.1.0/agentpanel.sh -o /tmp/agentpanel.sh && echo "f02ed9bb037b6dc40b099ebeac342bfd59b3e0e16a23c3140253561dfb3680be  /tmp/agentpanel.sh" | sha256sum -c - && sudo sh /tmp/agentpanel.sh install
+```
+
+仅下载脚本、暂不安装常驻服务：
+
+```sh
+curl -fsSL https://github.com/aicodeman/agentpanel-sh/releases/download/v1.1.0/agentpanel.sh -o agentpanel.sh && chmod +x agentpanel.sh && ./agentpanel.sh doctor
+```
+
+跟踪最新版本的 raw 直链（国内网络可能无法直连 `raw.githubusercontent.com`，此时请用上面的 Release 直链）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aicodeman/agentpanel-sh/main/agentpanel.sh -o agentpanel.sh && chmod +x agentpanel.sh
+```
+
+> 说明：`install` 依赖 `$0` 定位脚本自身并复制到 `/usr/local/bin/agentpanel.sh`，因此**不能**用 `curl ... | sh` 管道方式安装；请先下载到文件再执行。安装后按提示启用定时巡检：`sudo systemctl enable --now agentpanel-check.timer`。
+
 ## 快速开始
 
 ```sh
