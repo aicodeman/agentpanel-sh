@@ -2,7 +2,7 @@
 
 **一个 `.sh` 文件就是一个可独立运行的 7×24 服务器运维 Agent。**
 
-纯 POSIX Shell、零第三方依赖、兼容麒麟 V10 自带 `/bin/sh` 与 Python 3.8 环境；既可以在无 Key 时以本地规则引擎零 Token 巡检，也可以在填入 HY4 / DeepSeek V4.1 Key 后接入大模型对话问诊。
+纯 POSIX Shell、零第三方依赖、兼容麒麟 V10 自带 `/bin/sh` 与 Python 3.8 环境。无模型时以本地规则引擎零 Token 巡检；配置任意** OpenAI 兼容大模型**后即可对话问诊——不绑定任何厂商，云端 API、自建网关、本地 Ollama / vLLM / LM Studio 均可接入。
 
 ## 为什么做这个
 
@@ -13,14 +13,15 @@
 | 参考项目 | 借鉴点 |
 |---|---|
 | [suoten/ServerGuard](https://github.com/suoten/ServerGuard) | 零依赖常驻巡检、登录失败/挖矿进程/磁盘阈值等安全信号 |
-| [midoks/mdserver-web](https://github.com/midoks/mdserver-web) | 一条脚本完成安装、Apache-2.0 式的可审计 simplicity |
+| [midoks/mdserver-web](https://github.com/midoks/mdserver-web) | 一条脚本完成安装、可审计的简洁性 |
 | [EthanChan050430/Saki-Panel](https://github.com/EthanChan050430/Saki-Panel) | 风险分级、变更需人工审批、单次运行预算上限 |
 | [1Panel-dev/1Panel](https://github.com/1Panel-dev/1Panel) | 默认安全入口、loopback 优先、最小权限 |
 
 ## 功能
 
 - **只读巡检 `check`**：CPU、内存、磁盘、负载、关键服务、监听端口、24h SSH 失败次数、疑似挖矿进程、Let's Encrypt 证书到期。规则引擎本地判定，正常巡检 **Token 消耗为 0**。
-- **对话问诊 `ask`**：有 Key 时把只读指标作为上下文调用 HY4 / DeepSeek V4.1；无 Key 时由本地规则引擎回答常见问题。
+- **统一模型接口 `model`**：所有模型走同一个 OpenAI 兼容 `/chat/completions` 端点，支持任意厂商与自建网关；13 个内置预设一键切换，也支持完全自定义（Base URL、模型名、鉴权头模板、附加请求头、本地免鉴权、单次计费估算）。
+- **对话问诊 `ask`**：把只读指标作为上下文调用当前模型；未配置模型时由本地规则引擎回答常见问题。
 - **变更审批 `propose` / `approve` / `deny`**：脚本自身**没有任何直接写系统的接口**，所有变更先生成审批单，人工放行才执行白名单动作（`restart-service`、`clean-logs`）。`/etc/shadow`、私钥、`rm -rf /`、`curl|sh` 等硬红线连审批都无法绕过。
 - **预算熔断**：按日累计估算费用，达到 `AGENTPANEL_DAILY_BUDGET` 直接停止发请求。
 - **全量审计 `audit`**：采集、对话、审批均写入 `audit.jsonl`，绝不记录 API Key。
@@ -32,24 +33,57 @@
 chmod +x agentpanel.sh
 ./agentpanel.sh check          # 立即巡检
 ./agentpanel.sh doctor         # 环境自检
+./agentpanel.sh model list     # 查看内置模型预设
 ./agentpanel.sh ask "检查磁盘和负载"
 ```
 
-配置大模型（可选，留空即零 Token 规则模式）：
+## 接入任意大模型
+
+### 方式一：内置预设一键切换
 
 ```sh
-sudo mkdir -p /etc/agentpanel
-sudo tee /etc/agentpanel/env >/dev/null <<'EOF'
-AGENTPANEL_API_KEY=你的密钥
-AGENTPANEL_API_BASE=https://tokenhub.tencentmaas.com/v1
-AGENTPANEL_MODEL=hy4
-AGENTPANEL_DAILY_BUDGET=5
-EOF
-sudo chmod 600 /etc/agentpanel/env
-./agentpanel.sh doctor --live
+./agentpanel.sh model list                       # 列出 13 个预设
+./agentpanel.sh model use openai                 # 腾讯混元 / DeepSeek / OpenAI / 通义 / 智谱 / Kimi / 豆包 / 硅基流动...
+export AGENTPANEL_API_KEY=你的密钥
+./agentpanel.sh model test                       # 实测连通性
 ```
 
-换成 DeepSeek V4.1 只需改两行：`AGENTPANEL_API_BASE=https://api.deepseek.com`、`AGENTPANEL_MODEL=deepseek-flash`。两个接口都走国内直连，兼容 OpenAI Chat Completions。
+本地模型（Ollama / LM Studio / vLLM）无需 Key，切换即用：
+
+```sh
+./agentpanel.sh model use ollama
+./agentpanel.sh ask "内存和负载怎么样"
+```
+
+切换预设时可用 `--model` 覆盖默认模型名，例如 `./agentpanel.sh model use openai --model gpt-4o`。
+
+### 方式二：完全自定义（任意 OpenAI 兼容接口）
+
+```sh
+# 自建网关 / 第三方兼容端点，密钥从环境变量读取（推荐）
+./agentpanel.sh model set \
+  --base https://gateway.example.com/v1 \
+  --model my-favorite-model \
+  --key-env MY_LLM_API_KEY \
+  --auth-header 'Authorization: Bearer __KEY__' \
+  --extra-headers 'X-Tenant: ops|HTTP-Referer: https://example.com' \
+  --cost 0.02
+./agentpanel.sh model test
+```
+
+`model set` 选项：
+
+| 选项 | 说明 |
+|---|---|
+| `--base URL` | OpenAI 兼容 API 根地址，请求会拼 `/chat/completions` |
+| `--model NAME` | 任意模型名 |
+| `--key KEY` / `--key-env VAR` | 直接给密钥，或指定从哪个环境变量读密钥（推荐后者） |
+| `--auth-header FMT` | 鉴权头模板，`__KEY__` 为密钥占位符；默认 `Authorization: Bearer __KEY__`，可改为 `x-api-key: __KEY__` 等 |
+| `--extra-headers 'A: 1\|B: 2'` | 附加请求头，用 `\|` 分隔 |
+| `--no-auth` | 本地免鉴权模式（Ollama / vLLM / LM Studio） |
+| `--cost N` | 单次调用估算费用（元），用于日预算熔断；本地模型可设 `0` |
+
+配置来源优先级（高 → 低）：**进程环境变量 > `$AGENTPANEL_DATA_DIR/model.env` > `/etc/agentpanel/env` > 内置默认**。切换结果保存在 600 权限的本地 `model.env`，`./agentpanel.sh model show` 可查看当前配置（密钥脱敏，仅显示长度）。
 
 安装为 7×24 常驻巡检：
 
@@ -63,7 +97,11 @@ sudo systemctl enable --now agentpanel-check.timer
 | 命令 | 说明 |
 |---|---|
 | `check [--quiet]` | 只读巡检；`--quiet` 仅异常时输出，适合定时任务 |
-| `ask "<问题>"` | 对话问诊（有 Key 走大模型，无 Key 走本地规则） |
+| `ask "<问题>"` | 对话问诊（配置了模型走大模型，否则本地规则） |
+| `model list` | 列出内置模型预设（仅模板，支持任意自定义） |
+| `model use <名称> [--model X]` | 切换预设，可覆盖模型名 |
+| `model set --base U --model M ...` | 完全自定义模型接口 |
+| `model show` / `model test` | 查看当前配置（密钥脱敏） / 实测连通性 |
 | `doctor [--live]` | 环境自检；`--live` 实测模型连通性 |
 | `propose <动作> <参数>` | 生成审批单，不执行 |
 | `pending` / `approved` | 列出审批单 |
@@ -82,14 +120,14 @@ sudo systemctl enable --now agentpanel-check.timer
 ## 安全设计
 
 1. **默认只读**：采集全走 `/proc`、`df`、`ss`、`systemctl` 等只读接口，面板本身无直接写系统入口。
-2. **审批与白名单**：只有人工放行的白名单动作才执行，服务名必须在 `AGENTPANEL_SERVICES` 内，日志清理限定在 `/var/log/`。
+2. **审批与白名单**：只有人工放行的白名单动作才执行，服务名必须在 `AGENTPANEL_SERVICES` 内，日志清理限定在 `/var/log/` 或 `./log/`。
 3. **硬红线不可绕过**：`rm -rf /`、`mkfs`、`dd if=`、`/etc/shadow`、SSH 私钥、`curl|sh` 等一律拒绝，连审批单都不会生成。
-4. **凭据隔离**：Key 只从环境变量或 `/etc/agentpanel/env`（建议 600 权限）读取；不打印、不写审计、不进审批单、不传给子进程。数据目录权限 700。
-5. **预算硬熔断**：调用前检查当日累计费用，超限直接拒绝请求。
+4. **凭据隔离**：密钥只从环境变量、`--key-env` 指定的变量、或 600 权限的本地环境文件读取；不打印、不写审计/计费日志、不进审批单。`model.env` 权限 600，数据目录 700，`.gitignore` 已排除 `*.env`。
+5. **预算硬熔断**：调用前检查当日累计费用，超限直接拒绝请求并返回非零退出码。
 
-## 与 AgentPanel / SysAgent 的关系
+## 与 SysAgent 的关系
 
-本仓库是**完全独立的单文件项目**，不依赖任何其他仓库。若需要可视化对话面板、SSE 流式输出与 11 个运维模块，可搭配 [sysagent](https://github.com/aicodeman/sysagent)（完整 Function Calling 工具引擎与审批队列）；二者可独立使用，也可共存。
+本仓库是**完全独立的单文件项目**，不依赖任何其他仓库。若需要完整的 Function Calling 工具引擎、审批队列与可视化对话面板，可搭配 [sysagent](https://github.com/aicodeman/sysagent)；二者可独立使用，也可共存。
 
 ## 许可
 
